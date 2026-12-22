@@ -1,0 +1,90 @@
+import contextlib
+import io
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import serve
+
+
+class ServeTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        home = Path(temp.name)
+        mock_home = patch.object(serve.Path, 'home', return_value=home)
+        mock_home.start()
+        self.addCleanup(mock_home.stop)
+        dest = 'runtime/b11968-cpu'
+        self.runtime = home / 'local-ai-guru-data' / dest
+        self.runtime.mkdir(parents=True)
+        self.server = self.runtime / 'llama-server'
+        self.server.touch(mode=0o755)
+        self.model = home / 'model with spaces.gguf'
+        self.model.write_bytes(b'GGUF')
+
+    def test_dry_run_does_not_exec(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), patch.object(serve.os, 'execve') as launch:
+            self.assertEqual(serve.main(['--model', str(self.model), '--dry-run']), 0)
+        launch.assert_not_called()
+        args = json.loads(out.getvalue())
+        self.assertEqual(args[:3], [str(self.server), '--model', str(self.model)])
+        self.assertEqual(args[args.index('--host') + 1], '127.0.0.1')
+        self.assertEqual(args[args.index('--parallel') + 1], '1')
+        self.assertIn('--offline', args)
+        self.assertEqual(args[args.index('--n-gpu-layers') + 1], '0')
+        self.assertEqual(args[args.index('--alias') + 1], 'qwen2.5-coder-base')
+
+    def test_exec_strips_llama_overrides(self):
+        with patch.dict(serve.os.environ, {'LLAMA_ARG_HOST': '0.0.0.0'}), patch.object(serve.os, 'execve') as launch:
+            serve.main(['--model', str(self.model)])
+        self.assertNotIn('LLAMA_ARG_HOST', launch.call_args.args[2])
+        self.assertEqual(launch.call_args.args[2]['HF_HUB_OFFLINE'], '1')
+
+    def test_gpu_preset_and_explicit_runtime(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(serve.main(['--model', str(self.model), '--preset', 'gpu',
+                                         '--runtime-dir', str(self.runtime), '--dry-run']), 0)
+        args = json.loads(out.getvalue())
+        self.assertEqual(args[args.index('--n-gpu-layers') + 1], '99')
+        self.assertEqual(args[args.index('--alias') + 1], 'qwen2.5-coder-base')
+
+    def test_unknown_preset_refused(self):
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as error:
+            serve.main(['--model', str(self.model), '--preset', 'bad'])
+        self.assertEqual(error.exception.code, 2)
+
+    def test_profiles_are_independent_of_hardware(self):
+        for profile, alias in [('sweep', 'sweep-next-edit-1.5b'), ('zeta21', 'zeta2.1')]:
+            for preset, layers in [('cpu', '0'), ('gpu', '99')]:
+                with self.subTest(profile=profile, preset=preset):
+                    out = io.StringIO()
+                    with contextlib.redirect_stdout(out):
+                        self.assertEqual(serve.main(['--model', str(self.model), '--preset', preset,
+                                                     '--profile', profile, '--runtime-dir',
+                                                     str(self.runtime), '--dry-run']), 0)
+                    args = json.loads(out.getvalue())
+                    self.assertEqual(args[args.index('--alias') + 1], alias)
+                    self.assertEqual(args[args.index('--ctx-size') + 1], '8192')
+                    self.assertEqual(args[args.index('--n-gpu-layers') + 1], layers)
+
+    def test_list_profiles_without_model(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), patch.object(serve.os, 'execve') as launch:
+            self.assertEqual(serve.main(['--list-profiles']), 0)
+        self.assertIn('zeta21: zeta2.1', out.getvalue())
+        launch.assert_not_called()
+
+    def test_bad_gguf_refused(self):
+        self.model.write_bytes(b'not gguf')
+        with contextlib.redirect_stderr(io.StringIO()), patch.object(serve.os, 'execve') as launch:
+            self.assertEqual(serve.main(['--model', str(self.model)]), 2)
+        launch.assert_not_called()
+
+
+if __name__ == '__main__':
+    unittest.main()
