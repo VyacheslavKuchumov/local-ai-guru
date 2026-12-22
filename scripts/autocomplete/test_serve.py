@@ -1,4 +1,5 @@
 import contextlib
+import hashlib
 import io
 import json
 from pathlib import Path
@@ -101,6 +102,29 @@ class ServeTests(unittest.TestCase):
         args = json.loads(out.getvalue())
         self.assertEqual(args[args.index('--model') + 1], str(expected))
         self.assertIn('--offline', args)
+
+    def test_managed_qwen_is_explicit_and_checks_sha256(self):
+        manifest = json.loads(serve.MANIFEST.read_text())
+        bundle = manifest['bundles']['qwen-coder-fim']
+        asset = bundle['assets'][0]
+        payload = b'GGUFtest'
+        asset.update(bytes=len(payload), sha256=hashlib.sha256(payload).hexdigest())
+        target = Path.home() / 'local-ai-guru-data' / bundle['destination'] / asset['local_name']
+        target.parent.mkdir(parents=True)
+        fixture = Path.home() / 'manifest.json'
+        fixture.write_text(json.dumps(manifest))
+        with patch.object(serve, 'MANIFEST', fixture), patch.object(serve.os, 'execve') as launch:
+            with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                serve.main(['--dry-run'])
+            with contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(serve.main(['--profile', 'qwen', '--dry-run']), 2)
+                target.write_bytes(b'GGUFoops')
+                self.assertEqual(serve.main(['--profile', 'qwen', '--dry-run']), 2)
+            target.write_bytes(payload)
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(serve.main(['--profile', 'qwen', '--dry-run']), 0)
+                self.assertIn(str(target), json.loads(out.getvalue()))
+        launch.assert_not_called()
 
     def test_port_default_and_override_keep_loopback_and_offline(self):
         for extra, port in [([], '17808'), (['--port', '17809'], '17809')]:

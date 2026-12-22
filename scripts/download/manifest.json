@@ -106,6 +106,25 @@
           "sha256": "1321ea5e5d7529e60f9770c6a0b3a965f89542d16cf4ae51bab267f6a88150da"
         }
       ]
+    },
+    "qwen-coder-fim": {
+      "destination": "models/qwen2.5-coder-1.5b-base",
+      "publisher_base": "Qwen / Qwen2.5-Coder-1.5B (Base)",
+      "publisher_base_source": "https://huggingface.co/Qwen/Qwen2.5-Coder-1.5B",
+      "publisher_license": "Apache-2.0",
+      "conversion": "QuantFactory GGUF conversion (third-party)",
+      "repository": "QuantFactory/Qwen2.5-Coder-1.5B-GGUF",
+      "conversion_source": "https://huggingface.co/QuantFactory/Qwen2.5-Coder-1.5B-GGUF/tree/e9e200f1fb1fd964bea52f682fadea24dbbc252e",
+      "conversion_revision": "e9e200f1fb1fd964bea52f682fadea24dbbc252e",
+      "assets": [
+        {
+          "url": "https://huggingface.co/QuantFactory/Qwen2.5-Coder-1.5B-GGUF/resolve/e9e200f1fb1fd964bea52f682fadea24dbbc252e/Qwen2.5-Coder-1.5B.Q4_K_M.gguf",
+          "filename": "Qwen2.5-Coder-1.5B.Q4_K_M.gguf",
+          "local_name": "Qwen2.5-Coder-1.5B.Q4_K_M.gguf",
+          "bytes": 986048352,
+          "sha256": "a9ccb6be802412e61e1acbee6287a23b11e56e94718560f910075c64b6194910"
+        }
+      ]
     }
   }
 }

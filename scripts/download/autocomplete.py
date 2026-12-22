@@ -14,13 +14,13 @@ from download import DownloadError, manifest, run_bundle, selected_info
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--preset', choices=('cpu', 'gpu'), default='cpu')
-    parser.add_argument('--profile', choices=('sweep',), default='sweep',
-                        help='pinned model bundle; supply other GGUFs manually to serve.py')
+    parser.add_argument('--profile', choices=('sweep', 'qwen'), default='sweep',
+                        help='pinned autocomplete model (default: sweep)')
     parser.add_argument('--dry-run', action='store_true', help='show exact download bytes; no writes or network')
     args = parser.parse_args(argv)
     try:
         data = manifest()
-        bundles = ('runtime-cpu' if args.preset == 'cpu' else 'runtime', args.profile)
+        bundles = ('runtime-cpu' if args.preset == 'cpu' else 'runtime', 'qwen-coder-fim' if args.profile == 'qwen' else 'sweep')
         plan = [selected_info(bundle, data) for bundle in bundles]
         print(json.dumps({'bundles': plan, 'size_bytes': sum(p['size_bytes'] for p in plan)}, indent=2), flush=True)
         if args.dry_run:
