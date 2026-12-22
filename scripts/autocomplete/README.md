@@ -38,7 +38,13 @@ python3 scripts/autocomplete/serve.py --preset cpu --model /path/to/coder-base.g
 
 Сервер работает в терминале до Ctrl+C, с одним слотом и CPU по умолчанию. Для совместимого GPU и GPU-сборки можно явно передать `--preset gpu`: он использует CUDA runtime и offload 99 слоёв. API привязан только к `127.0.0.1:8080`, без ключа. Не публикуй порт, не привязывай его к LAN. Другие процессы на этом компьютере могут обращаться к API. `--offline` отключает сетевую загрузку самим llama.cpp, но не является сетевой изоляцией всей IDE.
 
-Прежде чем подставлять настоящий проект, проверь на синтетическом примере:
+Проверь, что сервер Sweep отвечает и рекламирует ID `sweep-next-edit-1.5b`:
+
+```sh
+curl --noproxy '*' -fS --max-time 10 http://127.0.0.1:8080/v1/models
+```
+
+Если выбран профиль **Qwen**, можно отдельно проверить FIM-подсказку на синтетическом примере (не отправляй этот prompt в Sweep/Zeta):
 
 ```sh
 curl --noproxy '*' -fS --max-time 30 http://127.0.0.1:8080/v1/completions \
@@ -46,7 +52,7 @@ curl --noproxy '*' -fS --max-time 30 http://127.0.0.1:8080/v1/completions \
   --data-binary '{"model":"qwen2.5-coder-base","prompt":"<|fim_prefix|>def add(a, b):\n    <|fim_suffix|>\n\nprint(add(2, 3))<|fim_middle|>","max_tokens":24,"temperature":0}'
 ```
 
-Ожидается HTTP 200 и текст подсказки в `choices[0].text` (например, `return a + b`). Из Windows проверь доступность WSL API командой `curl.exe --noproxy "*" http://127.0.0.1:8080/v1/models`; в ответе должен быть ID `qwen2.5-coder-base`. Если локальный адрес недоступен, проверь [штатный доступ Windows к WSL по localhost](https://learn.microsoft.com/en-us/windows/wsl/networking), а не открывай порт наружу.
+Ожидается HTTP 200 и текст подсказки в `choices[0].text` (например, `return a + b`). Из Windows проверь доступность WSL API командой `curl.exe --noproxy "*" http://127.0.0.1:8080/v1/models`; в ответе должен быть ID выбранного профиля. Если локальный адрес недоступен, проверь [штатный доступ Windows к WSL по localhost](https://learn.microsoft.com/en-us/windows/wsl/networking), а не открывай порт наружу.
 
 ## Выбор модели
 
@@ -64,7 +70,7 @@ curl --noproxy '*' -fS --max-time 30 http://127.0.0.1:8080/v1/completions \
 
 ## Zed
 
-В актуальной сборке Zed добавь в пользовательский settings.json (объедини с существующими настройками):
+Для **Sweep** в актуальной сборке Zed добавь в пользовательский settings.json (объедини с существующими настройками):
 
 ```json
 {
@@ -73,9 +79,9 @@ curl --noproxy '*' -fS --max-time 30 http://127.0.0.1:8080/v1/completions \
     "provider": "open_ai_compatible_api",
     "open_ai_compatible_api": {
       "api_url": "http://127.0.0.1:8080/v1/completions",
-      "model": "qwen2.5-coder-base",
-      "prompt_format": "qwen",
-      "max_output_tokens": 64
+      "model": "sweep-next-edit-1.5b",
+      "prompt_format": "sweep",
+      "max_output_tokens": 256
     }
   }
 }
@@ -89,9 +95,9 @@ curl --noproxy '*' -fS --max-time 30 http://127.0.0.1:8080/v1/completions \
 
 - Provider: **OpenAI Compatible**.
 - Base URL: `http://127.0.0.1:8080/v1`.
-- Model: `qwen2.5-coder-base`.
-- Для Qwen: Model context `4096`, Max output tokens `64`; для Sweep/Zeta: `8192` и начальный лимит `256`.
-- Prompt schema: FIM для Qwen, если не определилась автоматически. Если в данной версии плагина подходящей схемы нет, не выбирай схему другой модели.
+- Model: `sweep-next-edit-1.5b`.
+- Model context: `8192`; Max output tokens: `256`.
+- Prompt schema: **Sweep**. При выборе другой модели поменяй ID и схему по таблице выше; не выбирай схему другой модели.
 - Если форма требует непустой API key, укажи локальную заглушку, например `local-only`; облачный ключ не нужен. Нажми **Test Connection**, затем **Apply**.
 
 [Документация JetBrains по локальным моделям и AI Completion](https://www.jetbrains.com/help/ai-assistant/use-custom-models.html).

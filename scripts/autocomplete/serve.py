@@ -60,7 +60,11 @@ def main(argv=None):
         model_path = options.model
         if model_path is None:
             bundle = manifest['bundles']['sweep']
-            model_path = data_root / bundle['destination'] / bundle['assets'][0]['local_name']
+            asset = bundle['assets'][0]
+            model_path = data_root / bundle['destination'] / asset['local_name']
+            if (not model_path.is_file() or model_path.is_symlink()
+                    or model_path.stat().st_size != asset['bytes']):
+                raise ValueError('managed Sweep file missing or incomplete; rerun scripts/download/autocomplete.py')
         model = model_path.expanduser().resolve(strict=True)
         if not model.is_file() or model.suffix.lower() != '.gguf':
             raise ValueError('expected a local .gguf file')

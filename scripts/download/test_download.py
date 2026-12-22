@@ -1,10 +1,11 @@
-"""Offline-only tests for the pinned three-bundle downloader."""
+"""Offline-only tests for the pinned bundle downloader."""
 import hashlib
 import http.client
 import io
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -66,6 +67,28 @@ class DownloadTests(unittest.TestCase):
             self.assertEqual(obj['bundle'],name); self.assertGreater(obj['size_bytes'],0)
             self.assertEqual(Path(obj['destination']),self.root/'local-ai-guru-data'/dl.manifest()['bundles'][name]['destination'])
         self.assertFalse((self.root/'local-ai-guru-data').exists())
+
+    def test_autocomplete_dry_run_writes_nothing_in_fresh_checkout(self):
+        scripts = self.root / 'scripts'
+        scripts.mkdir()
+        names = {'autocomplete.py', 'download.py', 'manifest.json'}
+        for name in names:
+            shutil.copyfile(HERE / name, scripts / name)
+        env = os.environ.copy()
+        env['HOME'] = str(self.root)
+        env.pop('PYTHONDONTWRITEBYTECODE', None)
+        env.pop('PYTHONPYCACHEPREFIX', None)
+        for preset, names_expected, total in [
+                ('cpu', ['runtime-cpu', 'sweep'], 1559960633),
+                ('gpu', ['runtime', 'sweep'], 2314165430)]:
+            result = subprocess.run([sys.executable, str(scripts / 'autocomplete.py'),
+                                     '--preset', preset, '--dry-run'], cwd=self.root, env=env,
+                                    capture_output=True, text=True, check=True)
+            plan = json.loads(result.stdout)
+            self.assertEqual([bundle['bundle'] for bundle in plan['bundles']], names_expected)
+            self.assertEqual(plan['size_bytes'], total)
+            self.assertEqual({p.name for p in scripts.iterdir()}, names)
+            self.assertFalse((self.root / 'local-ai-guru-data').exists())
 
     def test_verified_existing_skips_network(self):
         self.destination.mkdir(); (self.destination/self.asset['local_name']).write_bytes(self.payload)
