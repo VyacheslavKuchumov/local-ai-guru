@@ -1,0 +1,62 @@
+# Локальное автодополнение в Zed и IntelliJ IDEA
+
+Это серый текст прямо в редакторе, который можно принять по Tab. Это не чат и не агент. Никаких моделей, библиотек и плагинов скрипт автоматически не скачивает и настройки IDE не меняет.
+
+## Запуск в WSL
+
+1. Если runtime ещё не подготовлен, отдельно запусти `python3 scripts/download/runtime.py`. Нужен входящий в этот комплект `llama-server`.
+2. Подготовь локальный GGUF [Qwen2.5-Coder-1.5B Base](https://huggingface.co/Qwen/Qwen2.5-Coder-1.5B) с проверенным происхождением (например, конвертированный из весов издателя). Нужен именно Base с Fill-in-the-Middle (FIM), не Instruct, не Qwen3.5/Gemma из чат-профилей. Скрипт проверяет заголовок GGUF, но не распознаёт семейство или способность FIM.
+3. Останови другой запуск llama.cpp, чтобы не держать две модели в памяти. Из корня репозитория запусти:
+
+```sh
+python3 scripts/autocomplete/serve.py --model /path/to/coder-base.gguf --dry-run
+python3 scripts/autocomplete/serve.py --model /path/to/coder-base.gguf
+```
+
+Сервер работает в терминале до Ctrl+C, с одним слотом, контекстом 4096 и CUDA offload. API привязан только к `127.0.0.1:8080`, без ключа. Не публикуй порт, не привязывай его к LAN. Другие процессы на этом компьютере могут обращаться к API. `--offline` отключает сетевую загрузку самим llama.cpp, но не является сетевой изоляцией всей IDE.
+
+Прежде чем подставлять настоящий проект, проверь на синтетическом примере:
+
+```sh
+curl --noproxy '*' -fS --max-time 30 http://127.0.0.1:8080/v1/completions \
+  -H 'Content-Type: application/json' \
+  --data-binary '{"model":"qwen2.5-coder-1.5b-base","prompt":"<|fim_prefix|>def add(a, b):\n    <|fim_suffix|>\n\nprint(add(2, 3))<|fim_middle|>","max_tokens":24,"temperature":0}'
+```
+
+Ожидается HTTP 200 и текст подсказки в `choices[0].text` (например, `return a + b`). Из Windows проверь доступность WSL API командой `curl.exe --noproxy "*" http://127.0.0.1:8080/v1/models`; в ответе должен быть ID `qwen2.5-coder-1.5b-base`. Если локальный адрес недоступен, проверь [штатный доступ Windows к WSL по localhost](https://learn.microsoft.com/en-us/windows/wsl/networking), а не открывай порт наружу.
+
+## Zed
+
+В актуальной сборке Zed добавь в пользовательский settings.json (объедини с существующими настройками):
+
+```json
+{
+  "show_edit_predictions": true,
+  "edit_predictions": {
+    "provider": "open_ai_compatible_api",
+    "open_ai_compatible_api": {
+      "api_url": "http://127.0.0.1:8080/v1/completions",
+      "model": "qwen2.5-coder-1.5b-base",
+      "prompt_format": "qwen",
+      "max_output_tokens": 64
+    }
+  }
+}
+```
+
+[Документация Zed Edit Prediction](https://zed.dev/docs/ai/edit-prediction#openai-compatible-servers).
+
+## IntelliJ IDEA
+
+В версии IDE и плагина AI Assistant, где доступен собственный провайдер **AI Completion**, открой **Settings → Tools → AI Assistant → Providers & API keys → AI Completion**. Это отдельная настройка, не AI Chat.
+
+- Provider: **OpenAI Compatible**.
+- Base URL: `http://127.0.0.1:8080/v1`.
+- Model: `qwen2.5-coder-1.5b-base`.
+- Model context: `4096`; Max output tokens: `64`.
+- Prompt schema: FIM для Qwen, если не определилась автоматически. Если в данной версии плагина подходящей схемы нет, не выбирай схему другой модели.
+- Если форма требует непустой API key, укажи локальную заглушку, например `local-only`; облачный ключ не нужен. Нажми **Test Connection**, затем **Apply**.
+
+[Документация JetBrains по локальным моделям и AI Completion](https://www.jetbrains.com/help/ai-assistant/use-custom-models.html).
+
+В обоих редакторах проверь на новом тестовом Python-файле: набери начало функции и дождись серой подсказки; Tab должен вставить её. Отключи конкурирующий облачный провайдер подсказок, а для рабочих проектов проверь правила компании и отдельно настройки других AI-функций. Если сервер выключен, локальных подсказок не будет. Реальный запуск на Windows в обоих редакторах ещё не проверен.

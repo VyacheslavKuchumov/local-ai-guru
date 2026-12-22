@@ -1,0 +1,53 @@
+import contextlib
+import io
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import serve
+
+
+class ServeTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        home = Path(temp.name)
+        mock_home = patch.object(serve.Path, 'home', return_value=home)
+        mock_home.start()
+        self.addCleanup(mock_home.stop)
+        dest = json.loads(serve.MANIFEST.read_text())['bundles']['runtime']['destination']
+        self.runtime = home / 'local-ai-guru-data' / dest
+        self.runtime.mkdir(parents=True)
+        self.server = self.runtime / 'llama-server'
+        self.server.touch(mode=0o755)
+        self.model = home / 'model with spaces.gguf'
+        self.model.write_bytes(b'GGUF')
+
+    def test_dry_run_does_not_exec(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), patch.object(serve.os, 'execve') as launch:
+            self.assertEqual(serve.main(['--model', str(self.model), '--dry-run']), 0)
+        launch.assert_not_called()
+        args = json.loads(out.getvalue())
+        self.assertEqual(args[:3], [str(self.server), '--model', str(self.model)])
+        self.assertEqual(args[args.index('--host') + 1], '127.0.0.1')
+        self.assertEqual(args[args.index('--parallel') + 1], '1')
+        self.assertIn('--offline', args)
+
+    def test_exec_strips_llama_overrides(self):
+        with patch.dict(serve.os.environ, {'LLAMA_ARG_HOST': '0.0.0.0'}), patch.object(serve.os, 'execve') as launch:
+            serve.main(['--model', str(self.model)])
+        self.assertNotIn('LLAMA_ARG_HOST', launch.call_args.args[2])
+        self.assertEqual(launch.call_args.args[2]['HF_HUB_OFFLINE'], '1')
+
+    def test_bad_gguf_refused(self):
+        self.model.write_bytes(b'not gguf')
+        with contextlib.redirect_stderr(io.StringIO()), patch.object(serve.os, 'execve') as launch:
+            self.assertEqual(serve.main(['--model', str(self.model)]), 2)
+        launch.assert_not_called()
+
+
+if __name__ == '__main__':
+    unittest.main()
