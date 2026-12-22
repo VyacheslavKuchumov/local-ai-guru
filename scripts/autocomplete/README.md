@@ -4,13 +4,16 @@
 
 ## Быстрый запуск в WSL
 
-Из корня репозитория. Первая команда показывает план без сети и записи. Вторая явно скачивает только CPU runtime и Sweep, суммарно 1 559 960 633 байта (плюс место распаковки runtime); проверяет SHA-256 и сохраняет незавершённое скачивание для повтора. Третья запускает уже локальные файлы, ничего не скачивая.
+Из корня репозитория. Первая команда показывает план без сети и записи. Вторая явно скачивает только CPU runtime и Sweep, суммарно 1 559 960 633 байта (плюс место распаковки runtime); проверяет SHA-256 и сохраняет незавершённое скачивание для повтора. Затем проверяем системные библиотеки и запускаем уже локальные файлы, ничего дополнительно не скачивая.
 
 ```sh
 python3 scripts/download/autocomplete.py --dry-run
 python3 scripts/download/autocomplete.py
+python3 scripts/autocomplete/doctor.py
 python3 scripts/autocomplete/serve.py --profile sweep
 ```
+
+Проверка зависимостей показывает, какие библиотеки видит системный загрузчик для установленного `llama-server` и входящих в комплект динамических бэкендов CPU (плюс CUDA для GPU-пресета). Она не запускает модель, не использует сеть и ничего не устанавливает. Если Ubuntu/WSL не находит OpenMP (`libgomp.so.1`), скрипт покажет команду для ручной установки `libgomp1`. Для CUDA передай проверке `--preset gpu`.
 
 Эти команды рассчитаны на Ubuntu x86-64 в WSL. Для CUDA явно передай `--preset gpu` и загрузчику, и серверу. Если Sweep ещё нет, запуск завершится ошибкой, а не будет качать модель без команды. Настройки редакторов для Sweep см. в таблице ниже.
 
@@ -36,23 +39,23 @@ python3 scripts/autocomplete/serve.py --preset cpu --model /path/to/coder-base.g
 
 Для GPU запуск выглядит так: `python3 scripts/autocomplete/serve.py --preset gpu --model /path/to/coder-7b-base.gguf`. Обе модели используют одно и то же имя `qwen2.5-coder-base` в IDE и одну схему FIM Qwen, поэтому менять настройки редакторов при смене размера не нужно.
 
-Сервер работает в терминале до Ctrl+C, с одним слотом и CPU по умолчанию. Для совместимого GPU и GPU-сборки можно явно передать `--preset gpu`: он использует CUDA runtime и offload 99 слоёв. API привязан только к `127.0.0.1:8080`, без ключа. Не публикуй порт, не привязывай его к LAN. Другие процессы на этом компьютере могут обращаться к API. `--offline` отключает сетевую загрузку самим llama.cpp, но не является сетевой изоляцией всей IDE.
+Сервер работает в терминале до Ctrl+C, с одним слотом и CPU по умолчанию. Для совместимого GPU и GPU-сборки можно явно передать `--preset gpu`: он использует CUDA runtime и offload 99 слоёв. API привязан только к `127.0.0.1:17808`, без ключа. Другой порт можно указать через `--port 17809`; тогда поправь адрес в IDE вручную. Не публикуй порт, не привязывай его к LAN. Другие процессы на этом компьютере могут обращаться к API. `--offline` отключает сетевую загрузку самим llama.cpp, но не является сетевой изоляцией всей IDE.
 
 Проверь, что сервер Sweep отвечает и рекламирует ID `sweep-next-edit-1.5b`:
 
 ```sh
-curl --noproxy '*' -fS --max-time 10 http://127.0.0.1:8080/v1/models
+curl --noproxy '*' -fS --max-time 10 http://127.0.0.1:17808/v1/models
 ```
 
 Если выбран профиль **Qwen**, можно отдельно проверить FIM-подсказку на синтетическом примере (не отправляй этот prompt в Sweep/Zeta):
 
 ```sh
-curl --noproxy '*' -fS --max-time 30 http://127.0.0.1:8080/v1/completions \
+curl --noproxy '*' -fS --max-time 30 http://127.0.0.1:17808/v1/completions \
   -H 'Content-Type: application/json' \
   --data-binary '{"model":"qwen2.5-coder-base","prompt":"<|fim_prefix|>def add(a, b):\n    <|fim_suffix|>\n\nprint(add(2, 3))<|fim_middle|>","max_tokens":24,"temperature":0}'
 ```
 
-Ожидается HTTP 200 и текст подсказки в `choices[0].text` (например, `return a + b`). Из Windows проверь доступность WSL API командой `curl.exe --noproxy "*" http://127.0.0.1:8080/v1/models`; в ответе должен быть ID выбранного профиля. Если локальный адрес недоступен, проверь [штатный доступ Windows к WSL по localhost](https://learn.microsoft.com/en-us/windows/wsl/networking), а не открывай порт наружу.
+Ожидается HTTP 200 и текст подсказки в `choices[0].text` (например, `return a + b`). Из Windows проверь доступность WSL API командой `curl.exe --noproxy "*" http://127.0.0.1:17808/v1/models`; в ответе должен быть ID выбранного профиля. Если локальный адрес недоступен, проверь [штатный доступ Windows к WSL по localhost](https://learn.microsoft.com/en-us/windows/wsl/networking), а не открывай порт наружу.
 
 ## Выбор модели
 
@@ -78,7 +81,7 @@ curl --noproxy '*' -fS --max-time 30 http://127.0.0.1:8080/v1/completions \
   "edit_predictions": {
     "provider": "open_ai_compatible_api",
     "open_ai_compatible_api": {
-      "api_url": "http://127.0.0.1:8080/v1/completions",
+      "api_url": "http://127.0.0.1:17808/v1/completions",
       "model": "sweep-next-edit-1.5b",
       "prompt_format": "sweep",
       "max_output_tokens": 256
@@ -94,7 +97,7 @@ curl --noproxy '*' -fS --max-time 30 http://127.0.0.1:8080/v1/completions \
 В версии IDE и плагина AI Assistant, где доступен собственный провайдер **AI Completion**, открой **Settings → Tools → AI Assistant → Providers & API keys → AI Completion**. Это отдельная настройка, не AI Chat.
 
 - Provider: **OpenAI Compatible**.
-- Base URL: `http://127.0.0.1:8080/v1`.
+- Base URL: `http://127.0.0.1:17808/v1`.
 - Model: `sweep-next-edit-1.5b`.
 - Model context: `8192`; Max output tokens: `256`.
 - Prompt schema: **Sweep**. При выборе другой модели поменяй ID и схему по таблице выше; не выбирай схему другой модели.
