@@ -78,6 +78,34 @@
       "publisher_license": "Apache-2.0",
       "conversion_license": "Apache-2.0",
       "conversion_revision": "bfc15c382204943c3a8fff0c750b94ae2364d7a3"
+    },
+    "runtime-cpu": {
+      "destination": "runtime/b11968-cpu",
+      "runtime_license": "llama.cpp: MIT",
+      "assets": [
+        {
+          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b11968/llama-b11968-bin-ubuntu-x64.tar.gz",
+          "filename": "llama-b11968-bin-ubuntu-x64.tar.gz",
+          "local_name": "llama-b11968-bin-ubuntu-x64.tar.gz",
+          "bytes": 22690777,
+          "sha256": "6f9e44cafe6d185e993741de35e2b24a2333132f980dadb378b09ded78a19f2f"
+        }
+      ]
+    },
+    "sweep": {
+      "destination": "models/sweep-next-edit-1.5b",
+      "publisher": "Sweep AI",
+      "license": "Apache-2.0",
+      "revision": "0c4e065c4d9d049e10351e79fb46083d0ba04bef",
+      "assets": [
+        {
+          "url": "https://huggingface.co/sweepai/sweep-next-edit-1.5B/resolve/0c4e065c4d9d049e10351e79fb46083d0ba04bef/sweep-next-edit-1.5b.q8_0.v2.gguf",
+          "filename": "sweep-next-edit-1.5b.q8_0.v2.gguf",
+          "local_name": "sweep-next-edit-1.5b.q8_0.v2.gguf",
+          "bytes": 1537269856,
+          "sha256": "1321ea5e5d7529e60f9770c6a0b3a965f89542d16cf4ae51bab267f6a88150da"
+        }
+      ]
     }
   }
 }

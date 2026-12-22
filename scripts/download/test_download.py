@@ -45,11 +45,11 @@ class DownloadTests(unittest.TestCase):
         self.asset = {'url':'https://invalid.example/file','local_name':'file.gguf','bytes':len(self.payload),'sha256':hashlib.sha256(self.payload).hexdigest()}
     def tearDown(self): self.tmp.cleanup()
 
-    def test_manifest_has_exact_three_bundles_and_totals(self):
+    def test_manifest_has_exact_bundles_and_totals(self):
         data = dl.manifest()
-        self.assertEqual(set(data['bundles']), {'runtime','qwen','gemma'})
+        self.assertEqual(set(data['bundles']), {'runtime','runtime-cpu','qwen','gemma','sweep'})
         totals = {k:sum(a['bytes'] for a in b['assets']) for k,b in data['bundles'].items()}
-        self.assertEqual(totals, {'runtime':776895574,'qwen':6598688544,'gemma':5967544256})
+        self.assertEqual(totals, {'runtime':776895574,'qwen':6598688544,'gemma':5967544256,'runtime-cpu':22690777,'sweep':1537269856})
         self.assertEqual(data['bundles']['runtime']['runtime_license'],'llama.cpp: MIT')
         self.assertIn('NVIDIA',data['bundles']['runtime']['cuda_terms'])
         for name in ('qwen','gemma'):
