@@ -102,6 +102,24 @@ class ServeTests(unittest.TestCase):
         self.assertEqual(args[args.index('--model') + 1], str(expected))
         self.assertIn('--offline', args)
 
+    def test_port_default_and_override_keep_loopback_and_offline(self):
+        for extra, port in [([], '17808'), (['--port', '17809'], '17809')]:
+            with contextlib.redirect_stdout(io.StringIO()) as out, patch.object(serve.os, 'execve') as launch:
+                self.assertEqual(serve.main(['--dry-run', '--model', str(self.model), *extra]), 0)
+            args = json.loads(out.getvalue())
+            self.assertEqual(args[args.index('--host') + 1], '127.0.0.1')
+            self.assertEqual(args[args.index('--port') + 1], port)
+            self.assertIn('--offline', args)
+            launch.assert_not_called()
+
+    def test_invalid_port_refused_before_launch(self):
+        for port in ['0', '65536', 'bad']:
+            with contextlib.redirect_stderr(io.StringIO()), patch.object(serve.os, 'execve') as launch, \
+                    self.assertRaises(SystemExit) as error:
+                serve.main(['--model', str(self.model), '--port', port])
+            self.assertEqual(error.exception.code, 2)
+            launch.assert_not_called()
+
     def test_bad_gguf_refused(self):
         self.model.write_bytes(b'not gguf')
         with contextlib.redirect_stderr(io.StringIO()), patch.object(serve.os, 'execve') as launch:
