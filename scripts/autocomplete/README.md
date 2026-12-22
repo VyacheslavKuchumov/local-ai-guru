@@ -31,7 +31,7 @@ python3 scripts/autocomplete/serve.py --preset cpu --model /path/to/coder-base.g
 
 Для GPU запуск выглядит так: `python3 scripts/autocomplete/serve.py --preset gpu --model /path/to/coder-7b-base.gguf`. Обе модели используют одно и то же имя `qwen2.5-coder-base` в IDE и одну схему FIM Qwen, поэтому менять настройки редакторов при смене размера не нужно.
 
-Сервер работает в терминале до Ctrl+C, с одним слотом, контекстом 4096 и CPU по умолчанию. Для совместимого GPU и GPU-сборки можно явно передать `--preset gpu`: он использует CUDA runtime и offload 99 слоёв. API привязан только к `127.0.0.1:8080`, без ключа. Не публикуй порт, не привязывай его к LAN. Другие процессы на этом компьютере могут обращаться к API. `--offline` отключает сетевую загрузку самим llama.cpp, но не является сетевой изоляцией всей IDE.
+Сервер работает в терминале до Ctrl+C, с одним слотом и CPU по умолчанию. Для совместимого GPU и GPU-сборки можно явно передать `--preset gpu`: он использует CUDA runtime и offload 99 слоёв. API привязан только к `127.0.0.1:8080`, без ключа. Не публикуй порт, не привязывай его к LAN. Другие процессы на этом компьютере могут обращаться к API. `--offline` отключает сетевую загрузку самим llama.cpp, но не является сетевой изоляцией всей IDE.
 
 Прежде чем подставлять настоящий проект, проверь на синтетическом примере:
 
@@ -42,6 +42,20 @@ curl --noproxy '*' -fS --max-time 30 http://127.0.0.1:8080/v1/completions \
 ```
 
 Ожидается HTTP 200 и текст подсказки в `choices[0].text` (например, `return a + b`). Из Windows проверь доступность WSL API командой `curl.exe --noproxy "*" http://127.0.0.1:8080/v1/models`; в ответе должен быть ID `qwen2.5-coder-base`. Если локальный адрес недоступен, проверь [штатный доступ Windows к WSL по localhost](https://learn.microsoft.com/en-us/windows/wsl/networking), а не открывай порт наружу.
+
+## Выбор модели
+
+Профиль модели не привязан к CPU/GPU. Команда `python3 scripts/autocomplete/serve.py --list-profiles` показывает доступные ID, ничего не запуская. Выбери подходящий локальный GGUF и задай `--profile` отдельно от `--preset`:
+
+| Профиль | Локальная модель | Model ID | Zed `prompt_format` | IDEA Prompt schema |
+| --- | --- | --- | --- | --- |
+| `qwen` (по умолчанию) | Qwen2.5-Coder Base [1.5B](https://huggingface.co/Qwen/Qwen2.5-Coder-1.5B), [3B](https://huggingface.co/Qwen/Qwen2.5-Coder-3B) или [7B](https://huggingface.co/Qwen/Qwen2.5-Coder-7B), FIM-вставки | `qwen2.5-coder-base` | `qwen` | Qwen FIM |
+| `sweep` (экспериментально) | [Sweep Next-Edit 1.5B, GGUF издателя](https://huggingface.co/sweepai/sweep-next-edit-1.5B), правки существующего кода | `sweep-next-edit-1.5b` | `sweep` | Sweep |
+| `zeta21` (экспериментально) | [Zeta 2.1, 8B](https://huggingface.co/zed-industries/zeta-2.1), правки существующего кода; нужен совместимый GGUF и, возможно, более новый runtime через `--runtime-dir` | `zeta2.1` | `zeta2_1` | Только если версия плагина распознаёт Zeta 2.1 или предлагает подходящую схему; не подменяй её старой Zeta |
+
+Пример: `python3 scripts/autocomplete/serve.py --preset cpu --profile sweep --model /path/to/sweep.gguf`. Лаунчер задаёт контекст 4096 для Qwen и 8192 для Sweep/Zeta 2.1. Для Sweep/Zeta начни с 256 выходных токенов вместо 64 (если длинные правки обрезаются, попробуй 512); в IDEA укажи соответствующий контекст. Наличие профиля означает настройку ID, не сертификацию конкретной версии GGUF, runtime или IDE. Скрипт не определяет, совпадает ли модель с профилем. Сравни задержку и полезность на своих файлах; FIM-вставки и next-edit не сравниваются по одной шкале.
+
+[Quark 12B-A2.5B v0.7](https://huggingface.co/neutronai-code/Quark-12B-A2.5B-v0.7) пока кандидат для отдельной проверки: Mellum FIM с суффиксом первым отличается от формата Qwen. Не подключай через профиль `qwen`; подходящая схема в обоих редакторах не подтверждена.
 
 ## Zed
 
@@ -71,7 +85,7 @@ curl --noproxy '*' -fS --max-time 30 http://127.0.0.1:8080/v1/completions \
 - Provider: **OpenAI Compatible**.
 - Base URL: `http://127.0.0.1:8080/v1`.
 - Model: `qwen2.5-coder-base`.
-- Model context: `4096`; Max output tokens: `64`.
+- Для Qwen: Model context `4096`, Max output tokens `64`; для Sweep/Zeta: `8192` и начальный лимит `256`.
 - Prompt schema: FIM для Qwen, если не определилась автоматически. Если в данной версии плагина подходящей схемы нет, не выбирай схему другой модели.
 - Если форма требует непустой API key, укажи локальную заглушку, например `local-only`; облачный ключ не нужен. Нажми **Test Connection**, затем **Apply**.
 

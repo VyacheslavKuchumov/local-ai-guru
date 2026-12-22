@@ -10,7 +10,11 @@ ROOT = Path(__file__).resolve().parents[2]
 MANIFEST = ROOT / 'scripts/download/manifest.json'
 HOST = '127.0.0.1'
 PORT = 8080
-ALIAS = 'qwen2.5-coder-base'
+PROFILES = {
+    'qwen': ('qwen2.5-coder-base', '4096'),
+    'sweep': ('sweep-next-edit-1.5b', '8192'),
+    'zeta21': ('zeta2.1', '8192'),
+}
 
 
 def runtime_files(root):
@@ -37,11 +41,19 @@ def runtime_files(root):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--model', required=True, type=Path, help='local Qwen2.5-Coder Base FIM GGUF')
+    parser.add_argument('--model', type=Path, help='local GGUF matching the selected model profile')
     parser.add_argument('--runtime-dir', type=Path, help='local CPU or CUDA llama.cpp runtime directory')
     parser.add_argument('--preset', choices=('cpu', 'gpu'), default='cpu', help='runtime preset (default: cpu)')
+    parser.add_argument('--profile', choices=PROFILES, default='qwen', help='model / editor prompt profile (default: qwen)')
+    parser.add_argument('--list-profiles', action='store_true', help='show profiles and API model IDs without starting')
     parser.add_argument('--dry-run', action='store_true', help='validate files and show argv without launch')
     options = parser.parse_args(argv)
+    if options.list_profiles:
+        for profile, (alias, _) in PROFILES.items():
+            print(f'{profile}: {alias}')
+        return 0
+    if options.model is None:
+        parser.error('--model is required to launch or dry-run')
     try:
         model = options.model.expanduser().resolve(strict=True)
         if not model.is_file() or model.suffix.lower() != '.gguf':
@@ -54,9 +66,10 @@ def main(argv=None):
         runtime /= ('runtime/b11968-cpu' if options.preset == 'cpu'
                     else manifest['bundles']['runtime']['destination'])
         binary, libraries = runtime_files(options.runtime_dir.expanduser() if options.runtime_dir else runtime)
-        args = [str(binary), '--model', str(model), '--alias', ALIAS, '--host', HOST,
+        alias, context = PROFILES[options.profile]
+        args = [str(binary), '--model', str(model), '--alias', alias, '--host', HOST,
                 '--port', str(PORT), '--offline', '--parallel', '1',
-                '--ctx-size', '4096', '--n-gpu-layers', '0' if options.preset == 'cpu' else '99', '--no-webui']
+                '--ctx-size', context, '--n-gpu-layers', '0' if options.preset == 'cpu' else '99', '--no-webui']
         if options.dry_run:
             print(json.dumps(args, ensure_ascii=False))
             return 0

@@ -58,6 +58,27 @@ class ServeTests(unittest.TestCase):
             serve.main(['--model', str(self.model), '--preset', 'bad'])
         self.assertEqual(error.exception.code, 2)
 
+    def test_profiles_are_independent_of_hardware(self):
+        for profile, alias in [('sweep', 'sweep-next-edit-1.5b'), ('zeta21', 'zeta2.1')]:
+            for preset, layers in [('cpu', '0'), ('gpu', '99')]:
+                with self.subTest(profile=profile, preset=preset):
+                    out = io.StringIO()
+                    with contextlib.redirect_stdout(out):
+                        self.assertEqual(serve.main(['--model', str(self.model), '--preset', preset,
+                                                     '--profile', profile, '--runtime-dir',
+                                                     str(self.runtime), '--dry-run']), 0)
+                    args = json.loads(out.getvalue())
+                    self.assertEqual(args[args.index('--alias') + 1], alias)
+                    self.assertEqual(args[args.index('--ctx-size') + 1], '8192')
+                    self.assertEqual(args[args.index('--n-gpu-layers') + 1], layers)
+
+    def test_list_profiles_without_model(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), patch.object(serve.os, 'execve') as launch:
+            self.assertEqual(serve.main(['--list-profiles']), 0)
+        self.assertIn('zeta21: zeta2.1', out.getvalue())
+        launch.assert_not_called()
+
     def test_bad_gguf_refused(self):
         self.model.write_bytes(b'not gguf')
         with contextlib.redirect_stderr(io.StringIO()), patch.object(serve.os, 'execve') as launch:
