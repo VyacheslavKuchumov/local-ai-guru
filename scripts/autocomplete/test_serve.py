@@ -79,6 +79,29 @@ class ServeTests(unittest.TestCase):
         self.assertIn('zeta21: zeta2.1', out.getvalue())
         launch.assert_not_called()
 
+    def test_sweep_default_resolves_only_pinned_local_file(self):
+        manifest = json.loads(serve.MANIFEST.read_text())
+        bundle = manifest['bundles']['sweep']
+        bundle['assets'][0]['bytes'] = 8
+        expected = Path.home() / 'local-ai-guru-data' / bundle['destination'] / bundle['assets'][0]['local_name']
+        expected.parent.mkdir(parents=True)
+        fixture_manifest = Path.home() / 'manifest.json'
+        fixture_manifest.write_text(json.dumps(manifest))
+        expected.write_bytes(b'GGUF')
+        out = io.StringIO()
+        err = io.StringIO()
+        with patch.object(serve, 'MANIFEST', fixture_manifest), patch.object(serve.os, 'execve') as launch:
+            with contextlib.redirect_stderr(err):
+                self.assertEqual(serve.main(['--profile', 'sweep']), 2)
+            self.assertIn('rerun scripts/download/autocomplete.py', err.getvalue())
+            expected.write_bytes(b'GGUFxxxx')
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(serve.main(['--profile', 'sweep', '--dry-run']), 0)
+        launch.assert_not_called()
+        args = json.loads(out.getvalue())
+        self.assertEqual(args[args.index('--model') + 1], str(expected))
+        self.assertIn('--offline', args)
+
     def test_bad_gguf_refused(self):
         self.model.write_bytes(b'not gguf')
         with contextlib.redirect_stderr(io.StringIO()), patch.object(serve.os, 'execve') as launch:

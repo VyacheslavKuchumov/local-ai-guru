@@ -2,19 +2,23 @@
 
 Это серый текст прямо в редакторе, который можно принять по Tab. Это не чат и не агент. Никаких моделей, библиотек и плагинов скрипт автоматически не скачивает и настройки IDE не меняет.
 
-## Запуск в WSL
+## Быстрый запуск в WSL
 
-1. Для машины без CUDA подготовь локальную [Linux CPU-сборку llama.cpp](https://github.com/ggml-org/llama.cpp/releases) с `llama-server` в каталог `~/local-ai-guru-data/runtime/b11968-cpu` (для другого пути укажи `--runtime-dir`). Существующий `python3 scripts/download/runtime.py` готовит CUDA-сборку; на машине с совместимой CUDA можно переиспользовать её с `--preset gpu`.
-   Для Ubuntu x86-64 можно отдельно скачать CPU-архив из того же закреплённого релиза:
+Из корня репозитория. Первая команда показывает план без сети и записи. Вторая явно скачивает только CPU runtime и Sweep, суммарно 1 559 960 633 байта (плюс место распаковки runtime); проверяет SHA-256 и сохраняет незавершённое скачивание для повтора. Третья запускает уже локальные файлы, ничего не скачивая.
 
-   ```sh
-   mkdir -p ~/local-ai-guru-data/runtime/b11968-cpu
-   cd ~/local-ai-guru-data/runtime/b11968-cpu
-   curl -fL -O https://github.com/ggml-org/llama.cpp/releases/download/b11968/llama-b11968-bin-ubuntu-x64.tar.gz
-   printf '%s  %s\n' 6f9e44cafe6d185e993741de35e2b24a2333132f980dadb378b09ded78a19f2f llama-b11968-bin-ubuntu-x64.tar.gz | sha256sum -c - && tar -xzf llama-b11968-bin-ubuntu-x64.tar.gz
-   ```
+```sh
+python3 scripts/download/autocomplete.py --dry-run
+python3 scripts/download/autocomplete.py
+python3 scripts/autocomplete/serve.py --profile sweep
+```
 
-2. Подготовь локальный GGUF с проверенным происхождением (например, конвертированный из весов издателя). Размер модели выбираешь сам через `--model`; пресеты настраивают runtime и offload, а не скачивают или переключают веса.
+Эти команды рассчитаны на Ubuntu x86-64 в WSL. Для CUDA явно передай `--preset gpu` и загрузчику, и серверу. Если Sweep ещё нет, запуск завершится ошибкой, а не будет качать модель без команды. Настройки редакторов для Sweep см. в таблице ниже.
+
+## Другие локальные модели
+
+Для Qwen и Zeta передай собственный локальный GGUF через `--model`. Пакет с закреплёнными хешами пока есть только для Sweep. Для другого уже установленного llama.cpp укажи `--runtime-dir`.
+
+Подготовь локальный GGUF с проверенным происхождением (например, конвертированный из весов издателя). Размер модели выбираешь сам через `--model`; пресеты настраивают runtime и offload, а не скачивают или переключают веса.
 
    | Пресет | С чего начать |
    | --- | --- |
@@ -22,7 +26,8 @@
    | `gpu` | [Qwen2.5-Coder-7B Base](https://huggingface.co/Qwen/Qwen2.5-Coder-7B), например в Q4_K_M, если модель с контекстом 4096 помещается в VRAM и отвечает достаточно быстро; иначе те же 1.5B |
 
    Нужен именно Base с Fill-in-the-Middle (FIM), не Instruct и не Qwen3.5/Gemma из чат-профилей. Скрипт проверяет заголовок GGUF, но не распознаёт семейство или способность FIM. Скорость и качество обоих вариантов в редакторах пока не измерены.
-3. Останови другой запуск llama.cpp, чтобы не держать две модели в памяти. Из корня репозитория запусти:
+
+Останови другой запуск llama.cpp, чтобы не держать две модели в памяти. Из корня репозитория запусти:
 
 ```sh
 python3 scripts/autocomplete/serve.py --preset cpu --model /path/to/coder-base.gguf --dry-run
@@ -33,7 +38,13 @@ python3 scripts/autocomplete/serve.py --preset cpu --model /path/to/coder-base.g
 
 Сервер работает в терминале до Ctrl+C, с одним слотом и CPU по умолчанию. Для совместимого GPU и GPU-сборки можно явно передать `--preset gpu`: он использует CUDA runtime и offload 99 слоёв. API привязан только к `127.0.0.1:8080`, без ключа. Не публикуй порт, не привязывай его к LAN. Другие процессы на этом компьютере могут обращаться к API. `--offline` отключает сетевую загрузку самим llama.cpp, но не является сетевой изоляцией всей IDE.
 
-Прежде чем подставлять настоящий проект, проверь на синтетическом примере:
+Проверь, что сервер Sweep отвечает и рекламирует ID `sweep-next-edit-1.5b`:
+
+```sh
+curl --noproxy '*' -fS --max-time 10 http://127.0.0.1:8080/v1/models
+```
+
+Если выбран профиль **Qwen**, можно отдельно проверить FIM-подсказку на синтетическом примере (не отправляй этот prompt в Sweep/Zeta):
 
 ```sh
 curl --noproxy '*' -fS --max-time 30 http://127.0.0.1:8080/v1/completions \
@@ -41,7 +52,7 @@ curl --noproxy '*' -fS --max-time 30 http://127.0.0.1:8080/v1/completions \
   --data-binary '{"model":"qwen2.5-coder-base","prompt":"<|fim_prefix|>def add(a, b):\n    <|fim_suffix|>\n\nprint(add(2, 3))<|fim_middle|>","max_tokens":24,"temperature":0}'
 ```
 
-Ожидается HTTP 200 и текст подсказки в `choices[0].text` (например, `return a + b`). Из Windows проверь доступность WSL API командой `curl.exe --noproxy "*" http://127.0.0.1:8080/v1/models`; в ответе должен быть ID `qwen2.5-coder-base`. Если локальный адрес недоступен, проверь [штатный доступ Windows к WSL по localhost](https://learn.microsoft.com/en-us/windows/wsl/networking), а не открывай порт наружу.
+Ожидается HTTP 200 и текст подсказки в `choices[0].text` (например, `return a + b`). Из Windows проверь доступность WSL API командой `curl.exe --noproxy "*" http://127.0.0.1:8080/v1/models`; в ответе должен быть ID выбранного профиля. Если локальный адрес недоступен, проверь [штатный доступ Windows к WSL по localhost](https://learn.microsoft.com/en-us/windows/wsl/networking), а не открывай порт наружу.
 
 ## Выбор модели
 
@@ -59,7 +70,7 @@ curl --noproxy '*' -fS --max-time 30 http://127.0.0.1:8080/v1/completions \
 
 ## Zed
 
-В актуальной сборке Zed добавь в пользовательский settings.json (объедини с существующими настройками):
+Для **Sweep** в актуальной сборке Zed добавь в пользовательский settings.json (объедини с существующими настройками):
 
 ```json
 {
@@ -68,9 +79,9 @@ curl --noproxy '*' -fS --max-time 30 http://127.0.0.1:8080/v1/completions \
     "provider": "open_ai_compatible_api",
     "open_ai_compatible_api": {
       "api_url": "http://127.0.0.1:8080/v1/completions",
-      "model": "qwen2.5-coder-base",
-      "prompt_format": "qwen",
-      "max_output_tokens": 64
+      "model": "sweep-next-edit-1.5b",
+      "prompt_format": "sweep",
+      "max_output_tokens": 256
     }
   }
 }
@@ -84,9 +95,9 @@ curl --noproxy '*' -fS --max-time 30 http://127.0.0.1:8080/v1/completions \
 
 - Provider: **OpenAI Compatible**.
 - Base URL: `http://127.0.0.1:8080/v1`.
-- Model: `qwen2.5-coder-base`.
-- Для Qwen: Model context `4096`, Max output tokens `64`; для Sweep/Zeta: `8192` и начальный лимит `256`.
-- Prompt schema: FIM для Qwen, если не определилась автоматически. Если в данной версии плагина подходящей схемы нет, не выбирай схему другой модели.
+- Model: `sweep-next-edit-1.5b`.
+- Model context: `8192`; Max output tokens: `256`.
+- Prompt schema: **Sweep**. При выборе другой модели поменяй ID и схему по таблице выше; не выбирай схему другой модели.
 - Если форма требует непустой API key, укажи локальную заглушку, например `local-only`; облачный ключ не нужен. Нажми **Test Connection**, затем **Apply**.
 
 [Документация JetBrains по локальным моделям и AI Completion](https://www.jetbrains.com/help/ai-assistant/use-custom-models.html).

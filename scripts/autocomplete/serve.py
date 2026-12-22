@@ -52,17 +52,26 @@ def main(argv=None):
         for profile, (alias, _) in PROFILES.items():
             print(f'{profile}: {alias}')
         return 0
-    if options.model is None:
+    if options.model is None and options.profile != 'sweep':
         parser.error('--model is required to launch or dry-run')
     try:
-        model = options.model.expanduser().resolve(strict=True)
+        manifest = json.loads(MANIFEST.read_text(encoding='utf-8'))
+        data_root = Path.home() / 'local-ai-guru-data'
+        model_path = options.model
+        if model_path is None:
+            bundle = manifest['bundles']['sweep']
+            asset = bundle['assets'][0]
+            model_path = data_root / bundle['destination'] / asset['local_name']
+            if (not model_path.is_file() or model_path.is_symlink()
+                    or model_path.stat().st_size != asset['bytes']):
+                raise ValueError('managed Sweep file missing or incomplete; rerun scripts/download/autocomplete.py')
+        model = model_path.expanduser().resolve(strict=True)
         if not model.is_file() or model.suffix.lower() != '.gguf':
             raise ValueError('expected a local .gguf file')
         with model.open('rb') as stream:
             if stream.read(4) != b'GGUF':
                 raise ValueError('model does not have a GGUF header')
-        manifest = json.loads(MANIFEST.read_text(encoding='utf-8'))
-        runtime = Path.home() / 'local-ai-guru-data'
+        runtime = data_root
         runtime /= ('runtime/b11968-cpu' if options.preset == 'cpu'
                     else manifest['bundles']['runtime']['destination'])
         binary, libraries = runtime_files(options.runtime_dir.expanduser() if options.runtime_dir else runtime)

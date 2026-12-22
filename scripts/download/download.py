@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Pinned, resumable downloads for the three reviewed local bundles."""
+"""Pinned, resumable downloads for the reviewed local bundles."""
 from __future__ import annotations
 import argparse
 import contextlib
@@ -36,8 +36,8 @@ def _https_open(request, timeout=60):
 
 def manifest():
     data = json.loads(MANIFEST_PATH.read_text(encoding='utf-8'))
-    if set(data.get('bundles', {})) != {'runtime', 'qwen', 'gemma'}:
-        raise DownloadError('manifest must contain exactly runtime, qwen, and gemma bundles')
+    if set(data.get('bundles', {})) != {'runtime', 'runtime-cpu', 'qwen', 'gemma', 'sweep'}:
+        raise DownloadError('unexpected bundle IDs in pinned manifest')
     return data
 
 def selected_info(bundle_id, data=None):
@@ -390,13 +390,13 @@ def run_bundle(bundle_id: str, progress=None, data=None) -> dict:
         states = []
         for asset in bundle['assets']:
             states.append({'file': asset['local_name'], 'status': download_asset(asset, destination, progress=progress)})
-        if bundle_id == 'runtime':
+        if bundle_id in {'runtime', 'runtime-cpu'}:
             install = destination
-            # Both official archives have been hash-verified before extraction begins.
+            # All selected archives have been hash-verified before extraction begins.
             for asset in bundle['assets']:
                 reconcile_runtime_archive(destination / asset['local_name'], install, asset)
         return {'bundle': bundle_id, 'destination': str(destination), 'assets': states,
-                'extracted_to': str(destination) if bundle_id == 'runtime' else None}
+                'extracted_to': str(destination) if bundle_id in {'runtime', 'runtime-cpu'} else None}
 
 def main(bundle_id: str, argv=None):
     parser = argparse.ArgumentParser(description=f'Fetch the pinned {bundle_id} bundle only.')
