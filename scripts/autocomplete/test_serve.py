@@ -17,7 +17,7 @@ class ServeTests(unittest.TestCase):
         mock_home = patch.object(serve.Path, 'home', return_value=home)
         mock_home.start()
         self.addCleanup(mock_home.stop)
-        dest = json.loads(serve.MANIFEST.read_text())['bundles']['runtime']['destination']
+        dest = 'runtime/b11968-cpu'
         self.runtime = home / 'local-ai-guru-data' / dest
         self.runtime.mkdir(parents=True)
         self.server = self.runtime / 'llama-server'
@@ -35,12 +35,26 @@ class ServeTests(unittest.TestCase):
         self.assertEqual(args[args.index('--host') + 1], '127.0.0.1')
         self.assertEqual(args[args.index('--parallel') + 1], '1')
         self.assertIn('--offline', args)
+        self.assertEqual(args[args.index('--n-gpu-layers') + 1], '0')
 
     def test_exec_strips_llama_overrides(self):
         with patch.dict(serve.os.environ, {'LLAMA_ARG_HOST': '0.0.0.0'}), patch.object(serve.os, 'execve') as launch:
             serve.main(['--model', str(self.model)])
         self.assertNotIn('LLAMA_ARG_HOST', launch.call_args.args[2])
         self.assertEqual(launch.call_args.args[2]['HF_HUB_OFFLINE'], '1')
+
+    def test_gpu_preset_and_explicit_runtime(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(serve.main(['--model', str(self.model), '--preset', 'gpu',
+                                         '--runtime-dir', str(self.runtime), '--dry-run']), 0)
+        args = json.loads(out.getvalue())
+        self.assertEqual(args[args.index('--n-gpu-layers') + 1], '99')
+
+    def test_unknown_preset_refused(self):
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as error:
+            serve.main(['--model', str(self.model), '--preset', 'bad'])
+        self.assertEqual(error.exception.code, 2)
 
     def test_bad_gguf_refused(self):
         self.model.write_bytes(b'not gguf')

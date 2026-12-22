@@ -38,6 +38,8 @@ def runtime_files(root):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--model', required=True, type=Path, help='local Qwen2.5-Coder-1.5B Base FIM GGUF')
+    parser.add_argument('--runtime-dir', type=Path, help='local CPU or CUDA llama.cpp runtime directory')
+    parser.add_argument('--preset', choices=('cpu', 'gpu'), default='cpu', help='runtime preset (default: cpu)')
     parser.add_argument('--dry-run', action='store_true', help='validate files and show argv without launch')
     options = parser.parse_args(argv)
     try:
@@ -48,11 +50,13 @@ def main(argv=None):
             if stream.read(4) != b'GGUF':
                 raise ValueError('model does not have a GGUF header')
         manifest = json.loads(MANIFEST.read_text(encoding='utf-8'))
-        runtime = Path.home() / 'local-ai-guru-data' / manifest['bundles']['runtime']['destination']
-        binary, libraries = runtime_files(runtime)
+        runtime = Path.home() / 'local-ai-guru-data'
+        runtime /= ('runtime/b11968-cpu' if options.preset == 'cpu'
+                    else manifest['bundles']['runtime']['destination'])
+        binary, libraries = runtime_files(options.runtime_dir.expanduser() if options.runtime_dir else runtime)
         args = [str(binary), '--model', str(model), '--alias', ALIAS, '--host', HOST,
                 '--port', str(PORT), '--offline', '--parallel', '1',
-                '--ctx-size', '4096', '--n-gpu-layers', '99', '--no-webui']
+                '--ctx-size', '4096', '--n-gpu-layers', '0' if options.preset == 'cpu' else '99', '--no-webui']
         if options.dry_run:
             print(json.dumps(args, ensure_ascii=False))
             return 0

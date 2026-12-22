@@ -4,16 +4,25 @@
 
 ## Запуск в WSL
 
-1. Если runtime ещё не подготовлен, отдельно запусти `python3 scripts/download/runtime.py`. Нужен входящий в этот комплект `llama-server`.
+1. Для машины без CUDA подготовь локальную [Linux CPU-сборку llama.cpp](https://github.com/ggml-org/llama.cpp/releases) с `llama-server` в каталог `~/local-ai-guru-data/runtime/b11968-cpu` (для другого пути укажи `--runtime-dir`). Существующий `python3 scripts/download/runtime.py` готовит CUDA-сборку; на машине с совместимой CUDA можно переиспользовать её с `--preset gpu`.
+   Для Ubuntu x86-64 можно отдельно скачать CPU-архив из того же закреплённого релиза:
+
+   ```sh
+   mkdir -p ~/local-ai-guru-data/runtime/b11968-cpu
+   cd ~/local-ai-guru-data/runtime/b11968-cpu
+   curl -fL -O https://github.com/ggml-org/llama.cpp/releases/download/b11968/llama-b11968-bin-ubuntu-x64.tar.gz
+   printf '%s  %s\n' 6f9e44cafe6d185e993741de35e2b24a2333132f980dadb378b09ded78a19f2f llama-b11968-bin-ubuntu-x64.tar.gz | sha256sum -c - && tar -xzf llama-b11968-bin-ubuntu-x64.tar.gz
+   ```
+
 2. Подготовь локальный GGUF [Qwen2.5-Coder-1.5B Base](https://huggingface.co/Qwen/Qwen2.5-Coder-1.5B) с проверенным происхождением (например, конвертированный из весов издателя). Нужен именно Base с Fill-in-the-Middle (FIM), не Instruct, не Qwen3.5/Gemma из чат-профилей. Скрипт проверяет заголовок GGUF, но не распознаёт семейство или способность FIM.
 3. Останови другой запуск llama.cpp, чтобы не держать две модели в памяти. Из корня репозитория запусти:
 
 ```sh
-python3 scripts/autocomplete/serve.py --model /path/to/coder-base.gguf --dry-run
-python3 scripts/autocomplete/serve.py --model /path/to/coder-base.gguf
+python3 scripts/autocomplete/serve.py --preset cpu --model /path/to/coder-base.gguf --dry-run
+python3 scripts/autocomplete/serve.py --preset cpu --model /path/to/coder-base.gguf
 ```
 
-Сервер работает в терминале до Ctrl+C, с одним слотом, контекстом 4096 и CUDA offload. API привязан только к `127.0.0.1:8080`, без ключа. Не публикуй порт, не привязывай его к LAN. Другие процессы на этом компьютере могут обращаться к API. `--offline` отключает сетевую загрузку самим llama.cpp, но не является сетевой изоляцией всей IDE.
+Сервер работает в терминале до Ctrl+C, с одним слотом, контекстом 4096 и CPU по умолчанию. Для совместимого GPU и GPU-сборки можно явно передать `--preset gpu`: он использует CUDA runtime и offload 99 слоёв. API привязан только к `127.0.0.1:8080`, без ключа. Не публикуй порт, не привязывай его к LAN. Другие процессы на этом компьютере могут обращаться к API. `--offline` отключает сетевую загрузку самим llama.cpp, но не является сетевой изоляцией всей IDE.
 
 Прежде чем подставлять настоящий проект, проверь на синтетическом примере:
 
