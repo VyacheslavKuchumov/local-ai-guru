@@ -19,7 +19,19 @@ python3 scripts/autocomplete/serve.py --profile sweep
 
 ## Другие локальные модели
 
-Для Qwen и Zeta передай собственный локальный GGUF через `--model`. Пакет с закреплёнными хешами пока есть только для Sweep. Для другого уже установленного llama.cpp укажи `--runtime-dir`.
+Для FIM в IntelliJ можно явно выбрать Qwen2.5-Coder-1.5B Base Q4_K_M
+(986 048 352 байта модели, сторонняя конверсия QuantFactory, не Instruct):
+
+```sh
+python3 scripts/download/autocomplete.py --profile qwen --dry-run
+python3 scripts/download/autocomplete.py --profile qwen
+python3 scripts/autocomplete/doctor.py
+python3 scripts/autocomplete/serve.py --profile qwen
+```
+
+Команда запуска использует только локальный файл и проверяет его SHA-256.
+Загрузчик без `--profile` по-прежнему выбирает Sweep. Для другого Qwen или Zeta
+передай собственный локальный GGUF через `--model`. Для другого уже установленного llama.cpp укажи `--runtime-dir`.
 
 Подготовь локальный GGUF с проверенным происхождением (например, конвертированный из весов издателя). Размер модели выбираешь сам через `--model`; пресеты настраивают runtime и offload, а не скачивают или переключают веса.
 

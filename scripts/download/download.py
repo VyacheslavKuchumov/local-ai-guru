@@ -36,7 +36,7 @@ def _https_open(request, timeout=60):
 
 def manifest():
     data = json.loads(MANIFEST_PATH.read_text(encoding='utf-8'))
-    if set(data.get('bundles', {})) != {'runtime', 'runtime-cpu', 'qwen', 'gemma', 'sweep'}:
+    if set(data.get('bundles', {})) != {'runtime', 'runtime-cpu', 'qwen', 'gemma', 'sweep', 'qwen-coder-fim'}:
         raise DownloadError('unexpected bundle IDs in pinned manifest')
     return data
 

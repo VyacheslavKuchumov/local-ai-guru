@@ -48,9 +48,9 @@ class DownloadTests(unittest.TestCase):
 
     def test_manifest_has_exact_bundles_and_totals(self):
         data = dl.manifest()
-        self.assertEqual(set(data['bundles']), {'runtime','runtime-cpu','qwen','gemma','sweep'})
+        self.assertEqual(set(data['bundles']), {'runtime','runtime-cpu','qwen','gemma','sweep','qwen-coder-fim'})
         totals = {k:sum(a['bytes'] for a in b['assets']) for k,b in data['bundles'].items()}
-        self.assertEqual(totals, {'runtime':776895574,'qwen':6598688544,'gemma':5967544256,'runtime-cpu':22690777,'sweep':1537269856})
+        self.assertEqual(totals, {'runtime':776895574,'qwen':6598688544,'gemma':5967544256,'runtime-cpu':22690777,'sweep':1537269856,'qwen-coder-fim':986048352})
         self.assertEqual(data['bundles']['runtime']['runtime_license'],'llama.cpp: MIT')
         self.assertIn('NVIDIA',data['bundles']['runtime']['cuda_terms'])
         for name in ('qwen','gemma'):
@@ -78,11 +78,13 @@ class DownloadTests(unittest.TestCase):
         env['HOME'] = str(self.root)
         env.pop('PYTHONDONTWRITEBYTECODE', None)
         env.pop('PYTHONPYCACHEPREFIX', None)
-        for preset, names_expected, total in [
-                ('cpu', ['runtime-cpu', 'sweep'], 1559960633),
-                ('gpu', ['runtime', 'sweep'], 2314165430)]:
+        for preset, profile_args, names_expected, total in [
+                ('cpu', [], ['runtime-cpu', 'sweep'], 1559960633),
+                ('gpu', [], ['runtime', 'sweep'], 2314165430),
+                ('cpu', ['--profile', 'qwen'], ['runtime-cpu', 'qwen-coder-fim'], 1008739129),
+                ('gpu', ['--profile', 'qwen'], ['runtime', 'qwen-coder-fim'], 1762943926)]:
             result = subprocess.run([sys.executable, str(scripts / 'autocomplete.py'),
-                                     '--preset', preset, '--dry-run'], cwd=self.root, env=env,
+                                     '--preset', preset, *profile_args, '--dry-run'], cwd=self.root, env=env,
                                     capture_output=True, text=True, check=True)
             plan = json.loads(result.stdout)
             self.assertEqual([bundle['bundle'] for bundle in plan['bundles']], names_expected)
