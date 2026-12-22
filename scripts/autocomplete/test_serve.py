@@ -36,6 +36,7 @@ class ServeTests(unittest.TestCase):
         self.assertEqual(args[args.index('--parallel') + 1], '1')
         self.assertIn('--offline', args)
         self.assertEqual(args[args.index('--n-gpu-layers') + 1], '0')
+        self.assertEqual(args[args.index('--alias') + 1], 'qwen2.5-coder-base')
 
     def test_exec_strips_llama_overrides(self):
         with patch.dict(serve.os.environ, {'LLAMA_ARG_HOST': '0.0.0.0'}), patch.object(serve.os, 'execve') as launch:
@@ -50,6 +51,7 @@ class ServeTests(unittest.TestCase):
                                          '--runtime-dir', str(self.runtime), '--dry-run']), 0)
         args = json.loads(out.getvalue())
         self.assertEqual(args[args.index('--n-gpu-layers') + 1], '99')
+        self.assertEqual(args[args.index('--alias') + 1], 'qwen2.5-coder-base')
 
     def test_unknown_preset_refused(self):
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as error:

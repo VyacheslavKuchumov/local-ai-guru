@@ -14,13 +14,22 @@
    printf '%s  %s\n' 6f9e44cafe6d185e993741de35e2b24a2333132f980dadb378b09ded78a19f2f llama-b11968-bin-ubuntu-x64.tar.gz | sha256sum -c - && tar -xzf llama-b11968-bin-ubuntu-x64.tar.gz
    ```
 
-2. Подготовь локальный GGUF [Qwen2.5-Coder-1.5B Base](https://huggingface.co/Qwen/Qwen2.5-Coder-1.5B) с проверенным происхождением (например, конвертированный из весов издателя). Нужен именно Base с Fill-in-the-Middle (FIM), не Instruct, не Qwen3.5/Gemma из чат-профилей. Скрипт проверяет заголовок GGUF, но не распознаёт семейство или способность FIM.
+2. Подготовь локальный GGUF с проверенным происхождением (например, конвертированный из весов издателя). Размер модели выбираешь сам через `--model`; пресеты настраивают runtime и offload, а не скачивают или переключают веса.
+
+   | Пресет | С чего начать |
+   | --- | --- |
+   | `cpu` (по умолчанию) | [Qwen2.5-Coder-1.5B Base](https://huggingface.co/Qwen/Qwen2.5-Coder-1.5B), чтобы подсказки не задерживали набор кода |
+   | `gpu` | [Qwen2.5-Coder-7B Base](https://huggingface.co/Qwen/Qwen2.5-Coder-7B), например в Q4_K_M, если модель с контекстом 4096 помещается в VRAM и отвечает достаточно быстро; иначе те же 1.5B |
+
+   Нужен именно Base с Fill-in-the-Middle (FIM), не Instruct и не Qwen3.5/Gemma из чат-профилей. Скрипт проверяет заголовок GGUF, но не распознаёт семейство или способность FIM. Скорость и качество обоих вариантов в редакторах пока не измерены.
 3. Останови другой запуск llama.cpp, чтобы не держать две модели в памяти. Из корня репозитория запусти:
 
 ```sh
 python3 scripts/autocomplete/serve.py --preset cpu --model /path/to/coder-base.gguf --dry-run
 python3 scripts/autocomplete/serve.py --preset cpu --model /path/to/coder-base.gguf
 ```
+
+Для GPU запуск выглядит так: `python3 scripts/autocomplete/serve.py --preset gpu --model /path/to/coder-7b-base.gguf`. Обе модели используют одно и то же имя `qwen2.5-coder-base` в IDE и одну схему FIM Qwen, поэтому менять настройки редакторов при смене размера не нужно.
 
 Сервер работает в терминале до Ctrl+C, с одним слотом, контекстом 4096 и CPU по умолчанию. Для совместимого GPU и GPU-сборки можно явно передать `--preset gpu`: он использует CUDA runtime и offload 99 слоёв. API привязан только к `127.0.0.1:8080`, без ключа. Не публикуй порт, не привязывай его к LAN. Другие процессы на этом компьютере могут обращаться к API. `--offline` отключает сетевую загрузку самим llama.cpp, но не является сетевой изоляцией всей IDE.
 
@@ -29,10 +38,10 @@ python3 scripts/autocomplete/serve.py --preset cpu --model /path/to/coder-base.g
 ```sh
 curl --noproxy '*' -fS --max-time 30 http://127.0.0.1:8080/v1/completions \
   -H 'Content-Type: application/json' \
-  --data-binary '{"model":"qwen2.5-coder-1.5b-base","prompt":"<|fim_prefix|>def add(a, b):\n    <|fim_suffix|>\n\nprint(add(2, 3))<|fim_middle|>","max_tokens":24,"temperature":0}'
+  --data-binary '{"model":"qwen2.5-coder-base","prompt":"<|fim_prefix|>def add(a, b):\n    <|fim_suffix|>\n\nprint(add(2, 3))<|fim_middle|>","max_tokens":24,"temperature":0}'
 ```
 
-Ожидается HTTP 200 и текст подсказки в `choices[0].text` (например, `return a + b`). Из Windows проверь доступность WSL API командой `curl.exe --noproxy "*" http://127.0.0.1:8080/v1/models`; в ответе должен быть ID `qwen2.5-coder-1.5b-base`. Если локальный адрес недоступен, проверь [штатный доступ Windows к WSL по localhost](https://learn.microsoft.com/en-us/windows/wsl/networking), а не открывай порт наружу.
+Ожидается HTTP 200 и текст подсказки в `choices[0].text` (например, `return a + b`). Из Windows проверь доступность WSL API командой `curl.exe --noproxy "*" http://127.0.0.1:8080/v1/models`; в ответе должен быть ID `qwen2.5-coder-base`. Если локальный адрес недоступен, проверь [штатный доступ Windows к WSL по localhost](https://learn.microsoft.com/en-us/windows/wsl/networking), а не открывай порт наружу.
 
 ## Zed
 
@@ -45,7 +54,7 @@ curl --noproxy '*' -fS --max-time 30 http://127.0.0.1:8080/v1/completions \
     "provider": "open_ai_compatible_api",
     "open_ai_compatible_api": {
       "api_url": "http://127.0.0.1:8080/v1/completions",
-      "model": "qwen2.5-coder-1.5b-base",
+      "model": "qwen2.5-coder-base",
       "prompt_format": "qwen",
       "max_output_tokens": 64
     }
@@ -61,7 +70,7 @@ curl --noproxy '*' -fS --max-time 30 http://127.0.0.1:8080/v1/completions \
 
 - Provider: **OpenAI Compatible**.
 - Base URL: `http://127.0.0.1:8080/v1`.
-- Model: `qwen2.5-coder-1.5b-base`.
+- Model: `qwen2.5-coder-base`.
 - Model context: `4096`; Max output tokens: `64`.
 - Prompt schema: FIM для Qwen, если не определилась автоматически. Если в данной версии плагина подходящей схемы нет, не выбирай схему другой модели.
 - Если форма требует непустой API key, укажи локальную заглушку, например `local-only`; облачный ключ не нужен. Нажми **Test Connection**, затем **Apply**.

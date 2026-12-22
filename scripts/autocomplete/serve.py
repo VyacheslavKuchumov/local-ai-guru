@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[2]
 MANIFEST = ROOT / 'scripts/download/manifest.json'
 HOST = '127.0.0.1'
 PORT = 8080
-ALIAS = 'qwen2.5-coder-1.5b-base'
+ALIAS = 'qwen2.5-coder-base'
 
 
 def runtime_files(root):
@@ -37,7 +37,7 @@ def runtime_files(root):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--model', required=True, type=Path, help='local Qwen2.5-Coder-1.5B Base FIM GGUF')
+    parser.add_argument('--model', required=True, type=Path, help='local Qwen2.5-Coder Base FIM GGUF')
     parser.add_argument('--runtime-dir', type=Path, help='local CPU or CUDA llama.cpp runtime directory')
     parser.add_argument('--preset', choices=('cpu', 'gpu'), default='cpu', help='runtime preset (default: cpu)')
     parser.add_argument('--dry-run', action='store_true', help='validate files and show argv without launch')
